@@ -7,6 +7,7 @@ from sqlalchemy.pool import NullPool, QueuePool
 import os
 
 from app.core.logger import logger
+from app.core import perf  # TEMP-PERF (remover)
 
 # =====================================================
 # DATABASE URL - usar getenv_railway do config se possível
@@ -56,6 +57,9 @@ else:
     engine_kwargs["connect_args"] = {"check_same_thread": False}
 
 engine = create_engine(DATABASE_URL, **engine_kwargs)
+
+# TEMP-PERF (remover): observabilidade de queries lentas (>200ms) — não altera queries
+perf.install_sqlalchemy_perf(engine)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, expire_on_commit=False)
 

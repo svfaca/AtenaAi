@@ -4,6 +4,7 @@ Inclui middlewares, exception handlers e configuração de alta performance.
 """
 import os
 import re as _re  # usado para redacionar credenciais de DATABASE_URL nos logs
+import time  # TEMP-PERF (remover)
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -16,6 +17,7 @@ from app.core.config import (
     ENVIRONMENT, LOG_LEVEL, IS_PRODUCTION
 )
 from app.core.logger import logger, setup_logging
+from app.core import perf  # TEMP-PERF (remover)
 from app.database.database import Base, engine
 from app.core.middleware import LoggingMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware, CSRFProtectionMiddleware
 from app.core.exceptions import (
@@ -114,6 +116,10 @@ app.add_middleware(SecurityHeadersMiddleware)
 # 6. CSRF protection (mais interno: bloqueia a mutação antes de chegar ao endpoint)
 app.add_middleware(CSRFProtectionMiddleware)
 
+# 7. TEMP-PERF (remover): observação de CPU/RSS/duração — adicionado por último
+#    = mais externo (Starlette empilha os user middlewares em ordem reversa).
+app.add_middleware(perf.PerfMiddleware)
+
 # =====================================================
 # API PREFIX
 # =====================================================
@@ -195,16 +201,34 @@ async def startup_event():
     logger.info(f"Database: {_db_masked}")
     logger.info("=" * 80)
 
+    # TEMP-PERF (remover): sampler + medição de startup
+    perf.start_sampler()
+    _startup_t0 = time.monotonic()
+    perf.perf_log("STARTUP-PERF", fields={"pid": os.getpid(), "phase": "begin"})
+    _b_ms = 0.0
+    _m_ms = 0.0
+
     db = SessionLocal()
     try:
         from app.database.bootstrap import bootstrap_database
+        _b0 = time.monotonic()
         bootstrap_database(db)
+        _b_ms = (time.monotonic() - _b0) * 1000
+        perf.perf_log("STARTUP-PERF", fields={"pid": os.getpid(), "phase": "bootstrap", "duration_ms": round(_b_ms, 1)})
     except Exception as e:
         logger.error(f"❌ Erro no bootstrap do banco: {e}")
     
     try:
+        _m0 = time.monotonic()
         executed = apply_pending_data_migrations(db)
+        _m_ms = (time.monotonic() - _m0) * 1000
+        perf.perf_log("STARTUP-PERF", fields={"pid": os.getpid(), "phase": "migrations", "duration_ms": round(_m_ms, 1), "executed": len(executed) if executed else 0})
         if executed:
             logger.info(f"✅ Data migrations aplicadas no startup: {executed}")
     finally:
         db.close()
+
+    _total_ms = (time.monotonic() - _startup_t0) * 1000
+    perf.perf_log("STARTUP-PERF", fields={"pid": os.getpid(), "bootstrap_ms": round(_b_ms, 1), "migrations_ms": round(_m_ms, 1), "total_ms": round(_total_ms, 1)})
+    if _total_ms > 5000:
+        perf.log_anomaly("SLOW_STARTUP", fields={"pid": os.getpid(), "duration_ms": round(_total_ms, 1)})

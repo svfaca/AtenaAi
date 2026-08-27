@@ -3,11 +3,14 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from typing import Callable, Iterable
+import os  # TEMP-PERF (remover)
+import time  # TEMP-PERF (remover)
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.logger import logger
+from app.core import perf  # TEMP-PERF (remover)
 from app.database.data_migrations.versions import MIGRATIONS
 
 MigrationCallable = Callable[[Session], int]
@@ -70,11 +73,18 @@ def apply_pending_data_migrations(db: Session) -> list[tuple[str, str, int]]:
             pass
 
         try:
+            _mig_t0 = time.monotonic()  # TEMP-PERF (remover)
             affected_rows = upgrade(db)
             db.flush()  # Garante que não há erro pós-upgrade
             _mark_as_applied(db, version, name)
             db.commit()
             executed.append((version, name, affected_rows))
+            perf.perf_log("STARTUP-PERF", fields={  # TEMP-PERF (remover)
+                "pid": os.getpid(),
+                "migration": version,
+                "name": name,
+                "duration_ms": round((time.monotonic() - _mig_t0) * 1000, 1),
+            })
             logger.info(
                 f"[data-migration] ✅ {version} aplicada com sucesso. Registros afetados: {affected_rows}"
             )

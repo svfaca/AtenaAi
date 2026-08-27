@@ -5,6 +5,8 @@ import json
 import logging
 import asyncio
 
+from app.core import perf  # TEMP-PERF (remover)
+
 logger = logging.getLogger(__name__)
 
 
@@ -42,7 +44,10 @@ class ConnectionManager:
         self.active_connections[classroom_id].append((websocket, user_id, user_name))
         
         # Iniciar heartbeat task
-        heartbeat_task = asyncio.create_task(self._heartbeat_task(websocket))
+        heartbeat_task = perf.track_task(  # TEMP-PERF (remover)
+            asyncio.create_task(self._heartbeat_task(websocket)),
+            name="heartbeat",
+        )
         self.heartbeat_tasks[websocket] = heartbeat_task
         
         logger.info(f"User {user_name} (ID: {user_id}) connected to classroom {classroom_id}")

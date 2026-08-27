@@ -2,12 +2,14 @@ from openai import OpenAI
 from app.core.prompts import get_system_prompt
 from app.core.config import AI_MODEL
 from app.core.logger import logger
+from app.core import perf  # TEMP-PERF (remover)
 from app.core.prompt_security import sandwich_with_security, contains_suspicious_patterns
 from app.utilities.interests import format_interests_for_prompt
 from datetime import date
 from typing import Optional, Sequence, Tuple
 import os
 import re
+import time  # TEMP-PERF (remover)
 from threading import Lock
 
 
@@ -188,6 +190,37 @@ def get_client():
         return _client
 
 
+# =========================================================
+# TEMP-PERF (remover): instrumentação das chamadas OpenAI
+# =========================================================
+def _perf_ai_log(caller, start_wall, start_cpu, *, success, streaming, retries, response=None, usage=None, error=None):
+    """Registra [AI-PERF]. NUNCA loga prompt/mensagens/conteúdo."""
+    if response is not None and usage is None:
+        try:
+            usage = getattr(response, "usage", None)
+        except Exception:
+            usage = None
+    in_tokens = None
+    out_tokens = None
+    if usage is not None:
+        in_tokens = getattr(usage, "prompt_tokens", None)
+        out_tokens = getattr(usage, "completion_tokens", None)
+    perf.perf_log("AI-PERF", fields={
+        "caller": caller,
+        "model": AI_MODEL,
+        "duration_ms": round((time.monotonic() - start_wall) * 1000, 1),
+        "process_cpu_delta_ms": round((time.process_time() - start_cpu) * 1000, 1),
+        "streaming": streaming,
+        "retries": retries,
+        "sdk_max_retries": OPENAI_MAX_RETRIES,
+        "input_tokens": in_tokens,
+        "output_tokens": out_tokens,
+        "success": success,
+        "error": error if error else "none",
+        "pid": os.getpid(),
+    })
+
+
 def generate_ai_response(
     messages: list,
     user_id: Optional[int] = None,
@@ -226,15 +259,23 @@ def generate_ai_response(
 
         client = get_client()
 
-        response = client.chat.completions.create(
-            model=AI_MODEL,
-            messages=[
-                {"role": "system", "content": reinforced_system},
-                *secured_messages
-            ],
-            max_tokens=MAX_OUTPUT_TOKENS,  # 🔒 controle de custo por resposta
-        )
+        # TEMP-PERF (remover): medir a chamada OpenAI
+        _ai_w0 = time.monotonic()
+        _ai_c0 = time.process_time()
+        try:
+            response = client.chat.completions.create(
+                model=AI_MODEL,
+                messages=[
+                    {"role": "system", "content": reinforced_system},
+                    *secured_messages
+                ],
+                max_tokens=MAX_OUTPUT_TOKENS,  # 🔒 controle de custo por resposta
+            )
+        except Exception as _ai_exc:
+            _perf_ai_log("generate_ai_response", _ai_w0, _ai_c0, success=False, streaming=False, retries=0, error=str(_ai_exc))
+            raise
 
+        _perf_ai_log("generate_ai_response", _ai_w0, _ai_c0, success=True, streaming=False, retries=0, response=response)
         return response.choices[0].message.content
 
     except Exception as e:
@@ -272,6 +313,9 @@ def generate_ai_response_stream(
     )
 
     for attempt in range(max_retries):
+        # TEMP-PERF (remover): medir a chamada OpenAI (stream)
+        _ai_w0 = time.monotonic()
+        _ai_c0 = time.process_time()
         try:
             # 🔒 SEGURANÇA (mesmo reforço da versão não-stream): sandwich no
             # system prompt + mensagem do usuário isolada por delimitadores
@@ -290,17 +334,24 @@ def generate_ai_response_stream(
                 ],
                 stream=True,
                 max_tokens=MAX_OUTPUT_TOKENS,  # 🔒 controle de custo por resposta
+                stream_options={"include_usage": True},  # TEMP-PERF (remover): token counts
             )
 
             # Yield cada token conforme chega
+            _ai_usage = None
             for chunk in stream:
-                if chunk.choices[0].delta.content is not None:
+                # TEMP-PERF (remover): usage chega no último chunk com include_usage
+                if getattr(chunk, "usage", None) is not None:
+                    _ai_usage = chunk.usage
+                if chunk.choices and chunk.choices[0].delta.content is not None:
                     yield chunk.choices[0].delta.content
             
+            _perf_ai_log("generate_ai_response_stream", _ai_w0, _ai_c0, success=True, streaming=True, retries=attempt, usage=_ai_usage)
             return  # Sucesso - sair da loop de retry
 
         except Exception as e:
             logger.error(f"Erro ao chamar IA (tentativa {attempt + 1}/{max_retries}): {str(e)}", exc_info=True)
+            _perf_ai_log("generate_ai_response_stream", _ai_w0, _ai_c0, success=False, streaming=True, retries=attempt, error=str(e))
             
             if attempt == max_retries - 1:
                 # Última tentativa falhou - yield mensagem de erro

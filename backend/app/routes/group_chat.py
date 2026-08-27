@@ -15,6 +15,7 @@ from app.services.websocket_manager import manager
 from app.services.ai_service import detect_ai_mention, generate_classroom_ai_response, get_ai_user_representation
 from app.core.dependencies import get_current_user
 from app.core.security import SECRET_KEY, ALGORITHM
+from app.core import perf  # TEMP-PERF (remover)
 
 logger = logging.getLogger(__name__)
 
@@ -226,14 +227,17 @@ async def websocket_endpoint(
                             logger.info(f"[AI] Mention detected from {user_name} in classroom {classroom_id}")
                             
                             # Generate AI response asynchronously (non-blocking)
-                            asyncio.create_task(
-                                _handle_ai_response(
-                                    clean_prompt,
-                                    classroom_id,
-                                    user.id,
-                                    user_name,
-                                    user.interests
-                                )
+                            perf.track_task(  # TEMP-PERF (remover)
+                                asyncio.create_task(
+                                    _handle_ai_response(
+                                        clean_prompt,
+                                        classroom_id,
+                                        user.id,
+                                        user_name,
+                                        user.interests
+                                    )
+                                ),
+                                name="_handle_ai_response",
                             )
                     finally:
                         msg_db.close()
