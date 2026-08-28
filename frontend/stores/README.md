@@ -15,7 +15,7 @@ We maintain focused, single-responsibility stores to prevent "mega store" anti-p
 ## 📦 Current Stores
 
 ### useUIStore
-**Location:** `lib/hooks/useAppUI.ts`  
+**Location:** `lib/hooks/useAppUI.ts` (re-exportado por `stores/index.ts` como `useUIStore` / `useAppUI`)  
 **Domain:** Pure UI state  
 **Size:** ~60 lines ✅
 
@@ -26,7 +26,7 @@ We maintain focused, single-responsibility stores to prevent "mega store" anti-p
 
 **Example:**
 ```typescript
-import { useUIStore } from '@/lib/stores';
+import { useUIStore } from '@/stores';
 
 const { isSidebarCollapsed, toggleSidebar } = useUIStore();
 ```
@@ -34,7 +34,7 @@ const { isSidebarCollapsed, toggleSidebar } = useUIStore();
 ---
 
 ### useChatStore
-**Location:** `lib/stores/useChatStore.ts`  
+**Location:** `stores/useChatStore.ts`  
 **Domain:** Chat  
 **Size:** ~45 lines ✅
 
@@ -44,9 +44,21 @@ const { isSidebarCollapsed, toggleSidebar } = useUIStore();
 
 **Example:**
 ```typescript
-import { useChatStore } from '@/lib/stores';
+import { useChatStore } from '@/stores';
 
 const { selectedConversation, selectConversation } = useChatStore();
+```
+
+---
+
+### useToastStore
+**Location:** `stores/useToastStore.ts`  
+**Domain:** UI toasts (usado pelo `ToastContainer`)  
+**Size:** pequena ✅
+
+**Example:**
+```typescript
+import { useToastStore } from '@/stores';
 ```
 
 ---
@@ -91,7 +103,7 @@ Create these when needed (see [STORE_GROWTH_RULES.md](../../STORE_GROWTH_RULES.m
 ### ✅ DO
 ```typescript
 // Import from barrel export
-import { useUIStore, useChatStore } from '@/lib/stores';
+import { useUIStore, useChatStore } from '@/stores';
 
 // Use selectors to prevent re-renders
 const isSidebarOpen = useUIStore(state => state.isSidebarCollapsed);
@@ -143,10 +155,10 @@ Check monthly:
 
 ```bash
 # Count lines in stores
-wc -l lib/stores/*.ts lib/hooks/useAppUI.ts
+wc -l stores/*.ts lib/hooks/useAppUI.ts
 
 # Search for domain mixing
-grep -n "TODO\|FIXME\|WRONG" lib/stores/*.ts
+grep -n "TODO\|FIXME\|WRONG" stores/*.ts
 ```
 
 ---
@@ -183,5 +195,5 @@ Need shared state?
 
 ---
 
-**Last updated:** March 8, 2026  
+**Last updated:** August 27, 2026  
 **Review:** Monthly or when adding 5th store

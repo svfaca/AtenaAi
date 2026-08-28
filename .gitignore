@@ -26,6 +26,7 @@ backend/venv/
 .env.*.local
 !.env.example
 !*.env.example
+!.env.local.example
 
 # ==============================
 # ===== Node / Next.js ========
