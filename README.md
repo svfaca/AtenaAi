@@ -1,5 +1,7 @@
 # AtenaAI — Plataforma de Educação com IA
 
+![Views](https://visitor-badge.laobi.icu/badge?page_id=svfaca.AtenaAi&left_text=Views)
+
 > Mentora educacional inteligente para salas de aula: chat com IA personalizada, salas de aula virtuais (classrooms), perfil do aluno, relatórios pedagógicos e notificações — com autenticação segura e streaming em tempo real.
 
 ## ✨ Funcionalidades
